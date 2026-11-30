@@ -1,0 +1,27 @@
+PixelGuise Third-Party Notices and Attribution
+==============================================
+
+This project is licensed under the MIT License (see LICENSE).
+
+1. libxposed API & Service
+   - Artifacts: io.github.libxposed:api, io.github.libxposed:service
+   - Source: https://github.com/libxposed/api , https://github.com/libxposed/service
+   - License: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+
+2. Pixelify-Google-Photos (feature flag & device profile reference)
+   - Source: https://github.com/BaltiApps/Pixelify-Google-Photos
+   - Copyright (c) BaltiApps
+   - License: MIT License
+
+3. PixelMask (feature flag & device profile reference)
+   - Source: https://github.com/kinginu/PixelMask
+   - Copyright (c) kinginu
+   - License: MIT License
+   - Note: PixelGuise uses an original geometric launcher icon and does NOT reuse PixelMask's icon or artwork.
+
+4. Kotlin, kotlinx.serialization, AndroidX & Jetpack Compose
+   - License: Apache License 2.0
+
+Trademark Notice:
+"Google", "Google Photos", "Android", and "Pixel" are trademarks of Google LLC.
+PixelGuise is an independent, unofficial open-source project and is not affiliated with or endorsed by Google LLC.

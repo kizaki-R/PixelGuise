@@ -1,0 +1,753 @@
+package dev.pixelguise.app.ui
+
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.net.toUri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.pixelguise.app.BuildConfig
+import dev.pixelguise.app.ui.components.CrispCard
+import dev.pixelguise.app.ui.components.SectionOverline
+import dev.pixelguise.app.ui.components.StatusTag
+import dev.pixelguise.app.ui.i18n.AppLanguage
+import dev.pixelguise.app.ui.i18n.AppStrings
+import dev.pixelguise.app.ui.i18n.S
+import dev.pixelguise.app.ui.theme.PixelGuiseThemeTokens
+import dev.pixelguise.core.profile.ConfigKeys
+import dev.pixelguise.core.profile.DeviceProfile
+
+@Composable
+fun StatusScreen(
+    state: MainUiState,
+    onRefresh: () -> Unit,
+    onToggleSpoof: (Boolean) -> Unit,
+    onSelectProfile: (DeviceProfile) -> Unit,
+    onImportProfilesJson: (String) -> Unit,
+    onExportProfilesJson: () -> String,
+    onNotify: (String) -> Unit,
+    onRequestScope: () -> Unit,
+    onForceStopPhotos: (onNeedManualStop: () -> Unit) -> Unit,
+) {
+    val context = LocalContext.current
+    val ext = PixelGuiseThemeTokens.extended
+    val s = S
+    val activeProfile = state.profiles.firstOrNull { it.id == state.config.profileId }
+        ?: state.profiles.firstOrNull()
+
+    var dropdownExpanded by remember { mutableStateOf(false) }
+    var detailsExpanded by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var importText by remember { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // 1. PRIMARY HERO: PixelGuise Spoofing Switch & Pixel 1-5 Profile Selector
+        item(key = "spoof_primary") {
+            CrispCard(
+                modifier = Modifier.fillMaxWidth(),
+                borderColor = if (state.config.spoofEnabled) ext.accent.copy(alpha = 0.55f) else ext.hairline,
+                contentPadding = 18.dp,
+            ) {
+                SectionOverline(
+                    title = s.sectionSpoofing,
+                    modifier = Modifier.fillMaxWidth(),
+                    trailing = "v${BuildConfig.VERSION_NAME}",
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = s.enableSpoofingTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = ext.inkPrimary,
+                        )
+                        Text(
+                            text = when {
+                                state.config.spoofEnabled -> s.spoofActiveDesc
+                                state.config.debugLogging -> s.spoofOffWithDebugDesc
+                                else -> s.spoofOffDesc
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ext.inkMuted,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = state.config.spoofEnabled,
+                        onCheckedChange = onToggleSpoof,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = ext.onAccent,
+                            checkedTrackColor = ext.accent,
+                        ),
+                    )
+                }
+
+                HorizontalDivider(color = ext.hairline)
+
+                // Pixel 1-5 In-Place Extending Profile Selector (seamless single rounded container)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = s.profileSelectorLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = ext.inkSecondary,
+                    )
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = ext.subtleSurface,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = when {
+                                dropdownExpanded -> ext.accent
+                                state.config.spoofEnabled -> ext.accent.copy(alpha = 0.65f)
+                                else -> ext.hairline
+                            },
+                        ),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            // Header row (current selection)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { dropdownExpanded = !dropdownExpanded }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = activeProfile?.let { localizedProfileName(it, state.language) } ?: s.selectProfilePlaceholder,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = ext.inkPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val benefit = activeProfile?.intent?.firstOrNull()?.let { humanizeIntent(it, s) } ?: "-"
+                                    val verStatus = activeProfile?.verified?.result?.let {
+                                        when (it) {
+                                            "unknown" -> s.verifiedUnknown
+                                            "pass" -> s.verifiedPass
+                                            else -> "${s.verifiedPrefix}$it"
+                                        }
+                                    }.orEmpty()
+                                    Text(
+                                        text = "$benefit · $verStatus",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (activeProfile?.intent?.contains("unlimited-original-backup") == true) {
+                                            ext.accent
+                                        } else {
+                                            ext.inkMuted
+                                        },
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (dropdownExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = s.selectProfilePlaceholder,
+                                    tint = if (dropdownExpanded) ext.accent else ext.inkMuted,
+                                )
+                            }
+
+                            // Seamless extending options list inside the exact same rounded frame
+                            AnimatedVisibility(visible = dropdownExpanded) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(ext.cardSurface),
+                                ) {
+                                    HorizontalDivider(color = ext.hairline)
+                                    state.profiles.forEachIndexed { idx, profile ->
+                                        val isCurrent = profile.id == activeProfile?.id
+                                        val benefit = profile.intent.firstOrNull()?.let { humanizeIntent(it, s) } ?: profile.summary
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(if (isCurrent) ext.accentSoft else ext.cardSurface)
+                                                .clickable {
+                                                    dropdownExpanded = false
+                                                    onSelectProfile(profile)
+                                                }
+                                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(1.dp),
+                                            ) {
+                                                Text(
+                                                    text = localizedProfileName(profile, state.language),
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                                    ),
+                                                    color = if (isCurrent) ext.accent else ext.inkPrimary,
+                                                )
+                                                Text(
+                                                    text = benefit,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = ext.inkMuted,
+                                                )
+                                            }
+                                            if (isCurrent) {
+                                                Icon(
+                                                    Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = ext.accent,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        }
+                                        if (idx < state.profiles.lastIndex) {
+                                            HorizontalDivider(
+                                                color = ext.hairline.copy(alpha = 0.6f),
+                                                modifier = Modifier.padding(horizontal = 14.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { detailsExpanded = !detailsExpanded }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (detailsExpanded) s.detailsCollapse else s.detailsExpand,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = ext.inkMuted,
+                        )
+                        Icon(
+                            imageVector = if (detailsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = ext.inkMuted,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+
+                    AnimatedVisibility(visible = detailsExpanded) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ext.subtleSurface)
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("FINGERPRINT", style = MaterialTheme.typography.labelSmall, color = ext.inkMuted)
+                            Text(
+                                text = activeProfile?.build?.get("FINGERPRINT").orEmpty(),
+                                style = PixelGuiseThemeTokens.monoStyle,
+                                color = ext.inkPrimary,
+                            )
+                            Text(
+                                text = "MODEL=${activeProfile?.build?.get("MODEL")} · DEVICE=${activeProfile?.build?.get("DEVICE")} · CATALOG=${state.catalog?.features?.size ?: 0}",
+                                style = PixelGuiseThemeTokens.monoStyle,
+                                color = ext.inkMuted,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { showImportDialog = true },
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(s.importCustom)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        val json = onExportProfilesJson()
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        cm.setPrimaryClip(ClipData.newPlainText("PixelGuise Profiles", json))
+                                        onNotify(s.copiedProfilesJson)
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(s.exportJson)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. COMPACT HORIZONTAL ENVIRONMENT & GOOGLE PHOTOS CARD
+        item(key = "env_compact") {
+            CompactEnvironmentCard(
+                state = state,
+                onRefresh = onRefresh,
+                onRequestScope = onRequestScope,
+                onOpenPlayStore = { openGooglePhotosInPlayStore(context) },
+                onOpenPhotosSettings = {
+                    openPhotosAppSettings(context)
+                },
+                onForceStopPhotos = {
+                    onForceStopPhotos { openPhotosAppSettings(context) }
+                },
+            )
+        }
+    }
+
+    if (showImportDialog) {
+        AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            title = { Text(s.importDialogTitle) },
+            text = {
+                OutlinedTextField(
+                    value = importText,
+                    onValueChange = { importText = it },
+                    placeholder = { Text(s.importDialogHint) },
+                    textStyle = PixelGuiseThemeTokens.monoStyle,
+                    minLines = 6,
+                    maxLines = 12,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onImportProfilesJson(importText)
+                        showImportDialog = false
+                    },
+                ) {
+                    Text(s.importConfirm)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportDialog = false }) {
+                    Text(s.cancel)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CompactEnvironmentCard(
+    state: MainUiState,
+    onRefresh: () -> Unit,
+    onRequestScope: () -> Unit,
+    onOpenPlayStore: () -> Unit,
+    onOpenPhotosSettings: () -> Unit,
+    onForceStopPhotos: () -> Unit,
+) {
+    val ext = PixelGuiseThemeTokens.extended
+    val s = S
+    val fwConnected = state.framework.connected
+    val photosInstalled = state.photosStatus.installed
+
+    CrispCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+        // Header row with compact refresh icon
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = s.sectionEnvironment,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = ext.inkMuted,
+            )
+            IconButton(
+                onClick = onRefresh,
+                modifier = Modifier.size(28.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.Refresh,
+                    contentDescription = s.refreshContentDesc,
+                    tint = ext.inkMuted,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+
+        // Compact 3-column horizontal strip: Framework | System | Config Sync
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(ext.subtleSurface)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Col 1: Framework
+            Column(modifier = Modifier.weight(1.2f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(if (fwConnected) ext.statusOk else ext.statusWarn),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(s.frameworkLabel, style = MaterialTheme.typography.labelSmall, color = ext.inkMuted)
+                }
+                Text(
+                    text = if (fwConnected) "${state.framework.frameworkName} ${state.framework.frameworkVersion}" else s.frameworkStandby,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = ext.inkPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (fwConnected) "API ${state.framework.apiVersion}" else "API 101–102",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ext.inkMuted,
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(34.dp)
+                    .background(ext.hairline),
+            )
+
+            // Col 2: System
+            Column(modifier = Modifier.weight(1.25f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(s.systemLabel, style = MaterialTheme.typography.labelSmall, color = ext.inkMuted)
+                Text(
+                    text = "Android ${Build.VERSION.RELEASE}",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = ext.inkPrimary,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "API ${Build.VERSION.SDK_INT} · ${Build.MODEL}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ext.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(34.dp)
+                    .background(ext.hairline),
+            )
+
+            // Col 3: Sync
+            Column(modifier = Modifier.weight(0.75f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(s.syncLabel, style = MaterialTheme.typography.labelSmall, color = ext.inkMuted)
+                Text(
+                    text = if (state.config.syncedToRemote) s.syncedStatus else s.localCacheStatus,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (state.config.syncedToRemote) ext.statusOk else ext.inkSecondary,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "rev ${state.config.configRev}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ext.inkMuted,
+                )
+            }
+        }
+
+        // Dynamic Google Photos Status Row (clickable to Play Store when not installed)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .then(
+                    if (!photosInstalled) Modifier.clickable(onClick = onOpenPlayStore) else Modifier,
+                ),
+            shape = RoundedCornerShape(12.dp),
+            color = if (photosInstalled) ext.subtleSurface else ext.accentSoft,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (photosInstalled) ext.hairline else ext.accent.copy(alpha = 0.35f),
+            ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = s.photosTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = ext.inkPrimary,
+                            )
+                            StatusTag(
+                                text = if (photosInstalled) s.photosInstalled else s.photosNotInstalled,
+                                containerColor = if (photosInstalled) ext.statusOkSoft else ext.statusWarnSoft,
+                                contentColor = if (photosInstalled) ext.statusOk else ext.statusWarn,
+                                dotColor = if (photosInstalled) ext.statusOk else ext.statusWarn,
+                            )
+                            if (fwConnected && photosInstalled) {
+                                StatusTag(
+                                    text = if (state.framework.isPhotosInScope) s.scopeActive else s.scopeMissing,
+                                    containerColor = if (state.framework.isPhotosInScope) ext.statusOkSoft else ext.statusWarnSoft,
+                                    contentColor = if (state.framework.isPhotosInScope) ext.statusOk else ext.statusWarn,
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = if (photosInstalled) {
+                                "v${state.photosStatus.versionName}"
+                            } else {
+                                ConfigKeys.TARGET_PACKAGE
+                            },
+                            style = PixelGuiseThemeTokens.monoStyle,
+                            color = ext.inkMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    if (!photosInstalled) {
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onOpenPlayStore),
+                            shape = RoundedCornerShape(8.dp),
+                            color = ext.accent,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    tint = ext.onAccent,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = s.openPlayStore,
+                                    color = ext.onAccent,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                    } else {
+                        Spacer(Modifier.width(6.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(
+                                onClick = onOpenPhotosSettings,
+                                colors = IconButtonDefaults.iconButtonColors(
+                                    containerColor = ext.cardSurface,
+                                    contentColor = ext.inkSecondary,
+                                ),
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(Icons.Rounded.Settings, contentDescription = s.appSettingsDesc, modifier = Modifier.size(16.dp))
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onForceStopPhotos),
+                                shape = RoundedCornerShape(8.dp),
+                                color = ext.cardSurface,
+                                border = BorderStroke(1.dp, ext.hairline),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.RestartAlt,
+                                        contentDescription = s.forceStopDesc,
+                                        tint = ext.inkPrimary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = s.restartPhotosAction,
+                                        color = ext.inkPrimary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Request Scope button (only relevant once Google Photos is installed and not yet in scope)
+                if (fwConnected && photosInstalled && !state.framework.isPhotosInScope) {
+                    Button(
+                        onClick = onRequestScope,
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ext.accent,
+                            contentColor = ext.onAccent,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(s.requestPhotosScope, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun openPhotosAppSettings(context: Context) {
+    val intent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.fromParts("package", ConfigKeys.TARGET_PACKAGE, null),
+    ).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
+}
+
+private fun openGooglePhotosInPlayStore(context: Context) {
+    val pkg = ConfigKeys.TARGET_PACKAGE
+    val playStorePkg = "com.android.vending"
+    val candidates = listOf(
+        // 1. Force Google Play Store directly via market:// (never falls into OEM app stores)
+        Intent(Intent.ACTION_VIEW, "market://details?id=$pkg".toUri()).apply {
+            setPackage(playStorePkg)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        },
+        // 2. Force Google Play Store via https://
+        Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$pkg".toUri()).apply {
+            setPackage(playStorePkg)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        },
+        // 3. Fallback to web browser only (intentionally never sends unpackaged market://)
+        Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$pkg".toUri()).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        },
+    )
+    for (intent in candidates) {
+        try {
+            context.startActivity(intent)
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Try next fallback
+        } catch (_: SecurityException) {
+            // Try next fallback
+        }
+    }
+}
+
+private fun humanizeIntent(intent: String, s: AppStrings): String = when (intent) {
+    "unlimited-original-backup" -> s.benefitUnlimitedOriginal
+    "unlimited-storage-saver-backup" -> s.benefitUnlimitedSaver
+    else -> intent
+}
+
+private fun localizedProfileName(profile: DeviceProfile, lang: AppLanguage): String {
+    if (lang != AppLanguage.EN) return profile.displayName
+    val model = profile.build["MODEL"] ?: return profile.displayName
+    val device = profile.build["DEVICE"] ?: return model
+    val gen = when (profile.id) {
+        "pixel-2016", "pixel-xl-2016" -> "Gen 1"
+        "pixel-2-2017" -> "Gen 2"
+        "pixel-3-xl-2018" -> "Gen 3"
+        "pixel-4-xl-2019" -> "Gen 4"
+        "pixel-5-2020" -> "Gen 5"
+        else -> null
+    }
+    return if (gen != null) "$model ($gen · $device)" else "$model ($device)"
+}

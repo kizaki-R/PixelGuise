@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Crisp slate-white visor mark with single cobalt focal dot -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,39 L78,39 C82,39 85,42 85,46 L85,62 C85,66 82,69 78,69 L30,69 C26,69 23,66 23,62 L23,46 C23,42 26,39 30,39 Z" />
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M35,54 A6,6 0 1,0 47,54 A6,6 0 1,0 35,54 Z" />
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M61,54 A6,6 0 1,0 73,54 A6,6 0 1,0 61,54 Z" />
+</vector>

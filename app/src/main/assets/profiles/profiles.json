@@ -1,0 +1,249 @@
+{
+  "schemaVersion": 1,
+  "profiles": [
+    {
+      "id": "pixel-2016",
+      "displayName": "Pixel（1 代 · sailfish）",
+      "summary": "初代 Pixel，目標對應原始畫質無限制上傳",
+      "intent": ["unlimited-original-backup"],
+      "build": {
+        "MANUFACTURER": "Google",
+        "BRAND": "google",
+        "MODEL": "Pixel",
+        "DEVICE": "sailfish",
+        "PRODUCT": "sailfish",
+        "FINGERPRINT": "google/sailfish/sailfish:10/QP1A.191005.007.A3/5972272:user/release-keys"
+      },
+      "systemProps": {
+        "ro.product.manufacturer": "Google",
+        "ro.product.brand": "google",
+        "ro.product.model": "Pixel",
+        "ro.product.device": "sailfish",
+        "ro.product.name": "sailfish",
+        "ro.build.fingerprint": "google/sailfish/sailfish:10/QP1A.191005.007.A3/5972272:user/release-keys"
+      },
+      "features": {
+        "enable": [
+          "com.google.android.apps.photos.NEXUS_PRELOAD",
+          "com.google.android.apps.photos.nexus_preload",
+          "com.google.android.feature.PIXEL_EXPERIENCE",
+          "com.google.android.apps.photos.PIXEL_PRELOAD",
+          "com.google.android.apps.photos.PIXEL_2016_PRELOAD"
+        ]
+      },
+      "source": "https://github.com/kinginu/PixelMask/blob/main/app/src/main/java/com/kinginu/pixelmask/spoof/DeviceProps.kt",
+      "verified": {
+        "photosVersion": null,
+        "date": null,
+        "result": "unknown"
+      }
+    },
+    {
+      "id": "pixel-xl-2016",
+      "displayName": "Pixel XL（1 代 · marlin）",
+      "summary": "初代 Pixel XL，目標對應原始畫質無限制上傳",
+      "intent": ["unlimited-original-backup"],
+      "build": {
+        "MANUFACTURER": "Google",
+        "BRAND": "google",
+        "MODEL": "Pixel XL",
+        "DEVICE": "marlin",
+        "PRODUCT": "marlin",
+        "FINGERPRINT": "google/marlin/marlin:10/QP1A.191005.007.A3/5972272:user/release-keys"
+      },
+      "systemProps": {
+        "ro.product.manufacturer": "Google",
+        "ro.product.brand": "google",
+        "ro.product.model": "Pixel XL",
+        "ro.product.device": "marlin",
+        "ro.product.name": "marlin",
+        "ro.build.fingerprint": "google/marlin/marlin:10/QP1A.191005.007.A3/5972272:user/release-keys"
+      },
+      "features": {
+        "enable": [
+          "com.google.android.apps.photos.NEXUS_PRELOAD",
+          "com.google.android.apps.photos.nexus_preload",
+          "com.google.android.feature.PIXEL_EXPERIENCE",
+          "com.google.android.apps.photos.PIXEL_PRELOAD",
+          "com.google.android.apps.photos.PIXEL_2016_PRELOAD"
+        ]
+      },
+      "source": "https://github.com/BaltiApps/Pixelify-Google-Photos/blob/master/app/src/main/java/balti/xposed/pixelifygooglephotos/DeviceProps.kt",
+      "verified": {
+        "photosVersion": "8.2.1.1030128190",
+        "date": "2026-11-30",
+        "result": "pass"
+      }
+    },
+    {
+      "id": "pixel-2-2017",
+      "displayName": "Pixel 2（2 代 · walleye）",
+      "summary": "Pixel 2，目標對應壓縮畫質無限制上傳",
+      "intent": ["unlimited-storage-saver-backup"],
+      "build": {
+        "MANUFACTURER": "Google",
+        "BRAND": "google",
+        "MODEL": "Pixel 2",
+        "DEVICE": "walleye",
+        "PRODUCT": "walleye",
+        "FINGERPRINT": "google/walleye/walleye:8.1.0/OPM1.171019.021/4565141:user/release-keys"
+      },
+      "systemProps": {
+        "ro.product.manufacturer": "Google",
+        "ro.product.brand": "google",
+        "ro.product.model": "Pixel 2",
+        "ro.product.device": "walleye",
+        "ro.product.name": "walleye",
+        "ro.build.fingerprint": "google/walleye/walleye:8.1.0/OPM1.171019.021/4565141:user/release-keys"
+      },
+      "features": {
+        "enable": [
+          "com.google.android.apps.photos.NEXUS_PRELOAD",
+          "com.google.android.apps.photos.nexus_preload",
+          "com.google.android.feature.PIXEL_EXPERIENCE",
+          "com.google.android.apps.photos.PIXEL_PRELOAD",
+          "com.google.android.apps.photos.PIXEL_2016_PRELOAD",
+          "com.google.android.feature.PIXEL_2017_EXPERIENCE",
+          "com.google.android.apps.photos.PIXEL_2017_PRELOAD"
+        ]
+      },
+      "source": "https://github.com/BaltiApps/Pixelify-Google-Photos/blob/master/app/src/main/java/balti/xposed/pixelifygooglephotos/DeviceProps.kt",
+      "verified": {
+        "photosVersion": null,
+        "date": null,
+        "result": "unknown"
+      }
+    },
+    {
+      "id": "pixel-3-xl-2018",
+      "displayName": "Pixel 3 XL（3 代 · crosshatch）",
+      "summary": "Pixel 3 XL，目標對應壓縮畫質無限制上傳",
+      "intent": ["unlimited-storage-saver-backup"],
+      "build": {
+        "MANUFACTURER": "Google",
+        "BRAND": "google",
+        "MODEL": "Pixel 3 XL",
+        "DEVICE": "crosshatch",
+        "PRODUCT": "crosshatch",
+        "FINGERPRINT": "google/crosshatch/crosshatch:11/RQ3A.211001.001/7641976:user/release-keys"
+      },
+      "systemProps": {
+        "ro.product.manufacturer": "Google",
+        "ro.product.brand": "google",
+        "ro.product.model": "Pixel 3 XL",
+        "ro.product.device": "crosshatch",
+        "ro.product.name": "crosshatch",
+        "ro.build.fingerprint": "google/crosshatch/crosshatch:11/RQ3A.211001.001/7641976:user/release-keys"
+      },
+      "features": {
+        "enable": [
+          "com.google.android.apps.photos.NEXUS_PRELOAD",
+          "com.google.android.apps.photos.nexus_preload",
+          "com.google.android.feature.PIXEL_EXPERIENCE",
+          "com.google.android.apps.photos.PIXEL_PRELOAD",
+          "com.google.android.apps.photos.PIXEL_2016_PRELOAD",
+          "com.google.android.feature.PIXEL_2017_EXPERIENCE",
+          "com.google.android.apps.photos.PIXEL_2017_PRELOAD",
+          "com.google.android.feature.PIXEL_2018_EXPERIENCE",
+          "com.google.android.apps.photos.PIXEL_2018_PRELOAD"
+        ]
+      },
+      "source": "https://github.com/BaltiApps/Pixelify-Google-Photos/blob/master/app/src/main/java/balti/xposed/pixelifygooglephotos/DeviceProps.kt",
+      "verified": {
+        "photosVersion": null,
+        "date": null,
+        "result": "unknown"
+      }
+    },
+    {
+      "id": "pixel-4-xl-2019",
+      "displayName": "Pixel 4 XL（4 代 · coral）",
+      "summary": "Pixel 4 XL，目標對應壓縮畫質無限制上傳",
+      "intent": ["unlimited-storage-saver-backup"],
+      "build": {
+        "MANUFACTURER": "Google",
+        "BRAND": "google",
+        "MODEL": "Pixel 4 XL",
+        "DEVICE": "coral",
+        "PRODUCT": "coral",
+        "FINGERPRINT": "google/coral/coral:12/SP1A.211105.002/7743617:user/release-keys"
+      },
+      "systemProps": {
+        "ro.product.manufacturer": "Google",
+        "ro.product.brand": "google",
+        "ro.product.model": "Pixel 4 XL",
+        "ro.product.device": "coral",
+        "ro.product.name": "coral",
+        "ro.build.fingerprint": "google/coral/coral:12/SP1A.211105.002/7743617:user/release-keys"
+      },
+      "features": {
+        "enable": [
+          "com.google.android.apps.photos.NEXUS_PRELOAD",
+          "com.google.android.apps.photos.nexus_preload",
+          "com.google.android.feature.PIXEL_EXPERIENCE",
+          "com.google.android.apps.photos.PIXEL_PRELOAD",
+          "com.google.android.apps.photos.PIXEL_2016_PRELOAD",
+          "com.google.android.feature.PIXEL_2017_EXPERIENCE",
+          "com.google.android.apps.photos.PIXEL_2017_PRELOAD",
+          "com.google.android.feature.PIXEL_2018_EXPERIENCE",
+          "com.google.android.apps.photos.PIXEL_2018_PRELOAD",
+          "com.google.android.feature.PIXEL_2019_MIDYEAR_EXPERIENCE",
+          "com.google.android.feature.PIXEL_2019_EXPERIENCE",
+          "com.google.android.apps.photos.PIXEL_2019_PRELOAD"
+        ]
+      },
+      "source": "https://github.com/BaltiApps/Pixelify-Google-Photos/blob/master/app/src/main/java/balti/xposed/pixelifygooglephotos/DeviceProps.kt",
+      "verified": {
+        "photosVersion": null,
+        "date": null,
+        "result": "unknown"
+      }
+    },
+    {
+      "id": "pixel-5-2020",
+      "displayName": "Pixel 5（5 代 · redfin）",
+      "summary": "Pixel 5，目標對應壓縮畫質無限制上傳",
+      "intent": ["unlimited-storage-saver-backup"],
+      "build": {
+        "MANUFACTURER": "Google",
+        "BRAND": "google",
+        "MODEL": "Pixel 5",
+        "DEVICE": "redfin",
+        "PRODUCT": "redfin",
+        "FINGERPRINT": "google/redfin/redfin:12/SP1A.211105.003/7757856:user/release-keys"
+      },
+      "systemProps": {
+        "ro.product.manufacturer": "Google",
+        "ro.product.brand": "google",
+        "ro.product.model": "Pixel 5",
+        "ro.product.device": "redfin",
+        "ro.product.name": "redfin",
+        "ro.build.fingerprint": "google/redfin/redfin:12/SP1A.211105.003/7757856:user/release-keys"
+      },
+      "features": {
+        "enable": [
+          "com.google.android.apps.photos.NEXUS_PRELOAD",
+          "com.google.android.apps.photos.nexus_preload",
+          "com.google.android.feature.PIXEL_EXPERIENCE",
+          "com.google.android.apps.photos.PIXEL_PRELOAD",
+          "com.google.android.apps.photos.PIXEL_2016_PRELOAD",
+          "com.google.android.feature.PIXEL_2017_EXPERIENCE",
+          "com.google.android.apps.photos.PIXEL_2017_PRELOAD",
+          "com.google.android.feature.PIXEL_2018_EXPERIENCE",
+          "com.google.android.apps.photos.PIXEL_2018_PRELOAD",
+          "com.google.android.feature.PIXEL_2019_MIDYEAR_EXPERIENCE",
+          "com.google.android.feature.PIXEL_2019_EXPERIENCE",
+          "com.google.android.apps.photos.PIXEL_2019_PRELOAD",
+          "com.google.android.feature.PIXEL_2020_MIDYEAR_EXPERIENCE",
+          "com.google.android.feature.PIXEL_2020_EXPERIENCE"
+        ]
+      },
+      "source": "https://github.com/BaltiApps/Pixelify-Google-Photos/blob/master/app/src/main/java/balti/xposed/pixelifygooglephotos/DeviceProps.kt",
+      "verified": {
+        "photosVersion": "8.2.1.1030128190",
+        "date": "2026-11-30",
+        "result": "pass"
+      }
+    }
+  ]
+}
