@@ -62,4 +62,8 @@ Google 相簿卡片上有三個按鈕：開啟系統設定、強制停止、開�
 
 - [Google 相簿改版回歸清單](docs/REGRESSION.md)
 - [機型檔格式與來源](docs/PROFILES.md)
-- [MIT 授權](LICENSE)與[第三方授權聲明](NOTICE)
+
+## 授權
+
+本專案採用 [Apache License 2.0](LICENSE) 授權。
+依授權條款第 4(d) 條，衍生作品與 fork 必須保留 [NOTICE](NOTICE) 中的歸屬與第三方聲明。

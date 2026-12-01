@@ -1,7 +1,16 @@
-PixelGuise Third-Party Notices and Attribution
-==============================================
+PixelGuise
+Copyright 2026 kizaki-R / Kizaki Works (https://github.com/kizaki-R)
+Repository: https://github.com/kizaki-R/PixelGuise
 
-This project is licensed under the MIT License (see LICENSE).
+This product includes original design, hook architecture, and source code
+developed by kizaki-R (Kizaki Works) for PixelGuise.
+
+In accordance with Section 4(d) of the Apache License, Version 2.0, any derivative
+work or fork must retain this NOTICE file and preserve attribution to the original
+PixelGuise project and author (kizaki-R / Kizaki Works).
+
+Third-Party Notices and Attribution
+===================================
 
 1. libxposed API & Service
    - Artifacts: io.github.libxposed:api, io.github.libxposed:service
@@ -17,7 +26,7 @@ This project is licensed under the MIT License (see LICENSE).
    - Source: https://github.com/kinginu/PixelMask
    - Copyright (c) kinginu
    - License: MIT License
-   - Note: PixelGuise uses an original geometric launcher icon and does NOT reuse PixelMask's icon or artwork.
+   - Note: PixelGuise uses an original launcher icon and does NOT reuse PixelMask's icon or artwork.
 
 4. Kotlin, kotlinx.serialization, AndroidX & Jetpack Compose
    - License: Apache License 2.0

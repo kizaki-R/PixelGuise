@@ -62,4 +62,8 @@ Release builds are signed when `PIXELGUISE_KEYSTORE_PATH`, `PIXELGUISE_KEYSTORE_
 
 - [Regression checklist for Google Photos updates](docs/REGRESSION.md) (Traditional Chinese)
 - [Profile format and sources](docs/PROFILES.md) (Traditional Chinese)
-- [MIT License](LICENSE) and [third-party notices](NOTICE)
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).
+Derivative works and forks must retain the attribution statement in [NOTICE](NOTICE) in accordance with Section 4(d) of the license.
