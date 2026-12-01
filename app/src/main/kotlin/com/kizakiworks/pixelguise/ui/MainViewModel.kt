@@ -14,11 +14,14 @@ import com.kizakiworks.pixelguise.service.FrameworkManager
 import com.kizakiworks.pixelguise.service.ConfigPublisher
 import com.kizakiworks.pixelguise.service.FrameworkSnapshot
 import com.kizakiworks.pixelguise.service.ProbeImporter
+import com.kizakiworks.pixelguise.service.ProfileImportError
+import com.kizakiworks.pixelguise.service.ProfileImportResult
 import com.kizakiworks.pixelguise.service.ProfileRepository
 import com.kizakiworks.pixelguise.service.PublishedConfigState
 import com.kizakiworks.pixelguise.service.RunningTargetInfo
 import com.kizakiworks.pixelguise.service.ServiceRepo
 import com.kizakiworks.pixelguise.ui.i18n.AppLanguage
+import com.kizakiworks.pixelguise.ui.i18n.AppStrings
 import com.kizakiworks.pixelguise.ui.i18n.stringsFor
 import com.kizakiworks.pixelguise.core.decision.Mode
 import com.kizakiworks.pixelguise.core.probe.DiagnosticContext
@@ -31,6 +34,9 @@ import com.kizakiworks.pixelguise.core.profile.ConfigKeys
 import com.kizakiworks.pixelguise.core.profile.DeviceProfile
 import com.kizakiworks.pixelguise.core.profile.FeatureCatalog
 import com.kizakiworks.pixelguise.core.profile.ProfileParser
+import com.kizakiworks.pixelguise.core.profile.ValidationCode
+import com.kizakiworks.pixelguise.core.profile.ValidationIssue
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,9 +47,13 @@ import kotlinx.coroutines.withContext
 
 data class PhotosAppStatus(
     val installed: Boolean = false,
+    val enabled: Boolean = true,
     val versionName: String = "",
     val versionCode: Long = 0L,
-)
+) {
+    val isDisabled: Boolean get() = installed && !enabled
+    val isUsable: Boolean get() = installed && enabled
+}
 
 data class MainUiState(
     val language: AppLanguage = AppLanguage.ZH_TW,
@@ -181,14 +191,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .onFailure { err -> postMessage(err.message ?: "Switch profile failed") }
     }
 
-    fun importProfilesJson(rawJson: String) {
-        val catalog = _uiState.value.catalog ?: return postMessage("catalog.json unavailable")
-        profileRepo.importUserProfilesJson(rawJson, catalog)
-            .onSuccess { merged ->
-                _uiState.update { it.copy(profiles = merged) }
-                postMessage("Imported (${merged.size})")
+    /**
+     * 匯入自訂機型 JSON；成功時回傳 null 並顯示成功通知，失敗時回傳當前語言的錯誤原因。
+     */
+    fun importProfilesJson(rawJson: String): String? {
+        val s = stringsFor(_uiState.value.language)
+        val catalog = _uiState.value.catalog ?: return s.importErrCatalogUnavailable
+        return when (val result = profileRepo.importUserProfilesJson(rawJson, catalog)) {
+            is ProfileImportResult.Success -> {
+                _uiState.update { it.copy(profiles = result.mergedProfiles) }
+                postMessage(String.format(Locale.ROOT, s.importSuccessFormat, result.importedCount, result.mergedProfiles.size))
+                null
             }
-            .onFailure { err -> postMessage(err.message ?: "Import failed") }
+            is ProfileImportResult.Failure -> formatImportError(result.error, s)
+        }
+    }
+
+    private fun formatImportError(error: ProfileImportError, s: AppStrings): String = when (error) {
+        ProfileImportError.EmptyInput -> s.importErrEmpty
+        ProfileImportError.InvalidJson -> s.importErrInvalidJson
+        ProfileImportError.UnsupportedSchema -> s.importErrUnsupportedSchema
+        ProfileImportError.NoProfiles -> s.importErrNoProfiles
+        ProfileImportError.WriteFailed -> s.importErrWriteFailed
+        is ProfileImportError.ValidationFailed -> {
+            val lines = error.issues.take(4).joinToString("\n") { issue ->
+                formatValidationIssue(issue, s)
+            }
+            val more = if (error.issues.size > 4) "\n…" else ""
+            "${s.importErrValidationPrefix}\n$lines$more"
+        }
+    }
+
+    private fun formatValidationIssue(issue: ValidationIssue, s: AppStrings): String {
+        val reason = when (issue.code) {
+            ValidationCode.UNSUPPORTED_SCHEMA -> s.importErrUnsupportedSchema
+            ValidationCode.INVALID_ID -> s.importErrInvalidId
+            ValidationCode.DUPLICATE_ID -> s.importErrInvalidId
+            ValidationCode.BLANK_FIELD -> s.importErrBlankField
+            ValidationCode.MISSING_BUILD_FIELD -> s.importErrMissingBuild
+            ValidationCode.FORBIDDEN_VERSION_FIELD -> s.importErrForbiddenVersion
+            ValidationCode.MALFORMED_FINGERPRINT -> s.importErrMalformedFingerprint
+            ValidationCode.FIELD_MISMATCH -> s.importErrFieldMismatch
+            ValidationCode.DUPLICATE_FEATURE -> s.importErrDuplicateFeature
+            ValidationCode.UNKNOWN_FEATURE -> s.importErrUnknownFeature
+            ValidationCode.OTHER -> issue.message
+        }
+        val suffix = issue.detail.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+        return "• ${issue.field}: $reason$suffix"
     }
 
     fun exportProfilesJson(): String = profileRepo.exportAllProfilesJson()
@@ -302,10 +351,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             "not connected"
         }
-        val photosSummary = if (s.photosStatus.installed) {
-            "${s.photosStatus.versionName} (${s.photosStatus.versionCode})"
-        } else {
-            "not installed"
+        val photosSummary = when {
+            !s.photosStatus.installed -> "not installed"
+            s.photosStatus.isDisabled -> "${s.photosStatus.versionName} (${s.photosStatus.versionCode}) [disabled]"
+            else -> "${s.photosStatus.versionName} (${s.photosStatus.versionCode})"
         }
         val ctx = DiagnosticContext(
             appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
@@ -345,8 +394,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 @Suppress("DEPRECATION")
                 pm.getPackageInfo(ConfigKeys.TARGET_PACKAGE, 0)
             }
+            val appEnabled = info.applicationInfo?.enabled ?: true
+            val stateSetting = runCatching { pm.getApplicationEnabledSetting(ConfigKeys.TARGET_PACKAGE) }
+                .getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+            val disabledBySetting = stateSetting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
+                stateSetting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER ||
+                stateSetting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED
             PhotosAppStatus(
                 installed = true,
+                enabled = appEnabled && !disabledBySetting,
                 versionName = info.versionName ?: "unknown",
                 versionCode = info.longVersionCode,
             )

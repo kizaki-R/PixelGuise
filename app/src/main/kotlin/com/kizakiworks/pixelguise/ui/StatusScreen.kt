@@ -65,10 +65,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kizakiworks.pixelguise.BuildConfig
+import com.kizakiworks.pixelguise.R
 import com.kizakiworks.pixelguise.service.RootManagers
 import com.kizakiworks.pixelguise.ui.components.CrispCard
 import com.kizakiworks.pixelguise.ui.components.SectionOverline
@@ -80,6 +85,10 @@ import com.kizakiworks.pixelguise.ui.theme.PixelGuiseThemeTokens
 import com.kizakiworks.pixelguise.core.profile.ConfigKeys
 import com.kizakiworks.pixelguise.core.profile.DeviceProfile
 
+private const val URL_GITHUB_REPO = "https://github.com/kizaki-R/PixelGuise"
+private const val URL_GITHUB_RELEASES = "https://github.com/kizaki-R/PixelGuise/releases"
+private const val URL_AUTHOR_PROFILE = "https://github.com/kizaki-R"
+
 @Composable
 fun StatusScreen(
     state: MainUiState,
@@ -87,7 +96,7 @@ fun StatusScreen(
     onOpenFramework: () -> Unit,
     onToggleSpoof: (Boolean) -> Unit,
     onSelectProfile: (DeviceProfile) -> Unit,
-    onImportProfilesJson: (String) -> Unit,
+    onImportProfilesJson: (String) -> String?,
     onExportProfilesJson: () -> String,
     onNotify: (String) -> Unit,
     onRequestScope: () -> Unit,
@@ -103,6 +112,7 @@ fun StatusScreen(
     var detailsExpanded by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
+    var importError by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -119,7 +129,6 @@ fun StatusScreen(
                 SectionOverline(
                     title = s.sectionSpoofing,
                     modifier = Modifier.fillMaxWidth(),
-                    trailing = "v${BuildConfig.VERSION_NAME}",
                 )
 
                 Row(
@@ -328,7 +337,10 @@ fun StatusScreen(
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
-                                        onClick = { showImportDialog = true },
+                                        onClick = {
+                                            importError = null
+                                            showImportDialog = true
+                                        },
                                         shape = RoundedCornerShape(8.dp),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     ) {
@@ -375,35 +387,72 @@ fun StatusScreen(
                 },
             )
         }
+
+        // 3. UNIFIED FAMILY FOOTER: GitHub · Version · Author
+        item(key = "app_footer") {
+            AppFooter(
+                versionName = BuildConfig.VERSION_NAME,
+                onOpenGithub = { openExternalUrl(context, URL_GITHUB_REPO) },
+                onOpenReleases = { openExternalUrl(context, URL_GITHUB_RELEASES) },
+                onOpenAuthor = { openExternalUrl(context, URL_AUTHOR_PROFILE) },
+            )
+        }
     }
 
     if (showImportDialog) {
         AlertDialog(
-            onDismissRequest = { showImportDialog = false },
+            onDismissRequest = {
+                importError = null
+                showImportDialog = false
+            },
             title = { Text(s.importDialogTitle) },
             text = {
-                OutlinedTextField(
-                    value = importText,
-                    onValueChange = { importText = it },
-                    placeholder = { Text(s.importDialogHint) },
-                    textStyle = PixelGuiseThemeTokens.monoStyle,
-                    minLines = 6,
-                    maxLines = 12,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = importText,
+                        onValueChange = {
+                            importText = it
+                            if (importError != null) importError = null
+                        },
+                        placeholder = { Text(s.importDialogHint) },
+                        textStyle = PixelGuiseThemeTokens.monoStyle,
+                        isError = importError != null,
+                        minLines = 6,
+                        maxLines = 12,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    importError?.let { errText ->
+                        Text(
+                            text = errText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ext.statusError,
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onImportProfilesJson(importText)
-                        showImportDialog = false
+                        val err = onImportProfilesJson(importText)
+                        if (err == null) {
+                            importText = ""
+                            importError = null
+                            showImportDialog = false
+                        } else {
+                            importError = err
+                        }
                     },
                 ) {
                     Text(s.importConfirm)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showImportDialog = false }) {
+                TextButton(
+                    onClick = {
+                        importError = null
+                        showImportDialog = false
+                    },
+                ) {
                     Text(s.cancel)
                 }
             },
@@ -426,6 +475,8 @@ private fun CompactEnvironmentCard(
     val s = S
     val fwConnected = state.framework.connected
     val photosInstalled = state.photosStatus.installed
+    val photosDisabled = state.photosStatus.isDisabled
+    val photosUsable = state.photosStatus.isUsable
 
     CrispCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
         // Header row with the debug entry
@@ -560,19 +611,31 @@ private fun CompactEnvironmentCard(
             }
         }
 
-        // Dynamic Google Photos Status Row (clickable to Play Store when not installed)
+        // Dynamic Google Photos Status Row (not installed → Play Store; disabled → App Settings)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .then(
-                    if (!photosInstalled) Modifier.clickable(onClick = onOpenPlayStore) else Modifier,
+                    when {
+                        !photosInstalled -> Modifier.clickable(onClick = onOpenPlayStore)
+                        photosDisabled -> Modifier.clickable(onClick = onOpenPhotosSettings)
+                        else -> Modifier
+                    },
                 ),
             shape = RoundedCornerShape(12.dp),
-            color = if (photosInstalled) ext.subtleSurface else ext.accentSoft,
+            color = when {
+                !photosInstalled -> ext.accentSoft
+                photosDisabled -> ext.statusWarnSoft.copy(alpha = 0.45f)
+                else -> ext.subtleSurface
+            },
             border = BorderStroke(
                 width = 1.dp,
-                color = if (photosInstalled) ext.hairline else ext.accent.copy(alpha = 0.35f),
+                color = when {
+                    !photosInstalled -> ext.accent.copy(alpha = 0.35f)
+                    photosDisabled -> ext.statusWarn.copy(alpha = 0.40f)
+                    else -> ext.hairline
+                },
             ),
         ) {
             Column(
@@ -600,12 +663,16 @@ private fun CompactEnvironmentCard(
                                 color = ext.inkPrimary,
                             )
                             StatusTag(
-                                text = if (photosInstalled) s.photosInstalled else s.photosNotInstalled,
-                                containerColor = if (photosInstalled) ext.statusOkSoft else ext.statusWarnSoft,
-                                contentColor = if (photosInstalled) ext.statusOk else ext.statusWarn,
-                                dotColor = if (photosInstalled) ext.statusOk else ext.statusWarn,
+                                text = when {
+                                    !photosInstalled -> s.photosNotInstalled
+                                    photosDisabled -> s.photosDisabled
+                                    else -> s.photosInstalled
+                                },
+                                containerColor = if (photosUsable) ext.statusOkSoft else ext.statusWarnSoft,
+                                contentColor = if (photosUsable) ext.statusOk else ext.statusWarn,
+                                dotColor = if (photosUsable) ext.statusOk else ext.statusWarn,
                             )
-                            if (photosInstalled) {
+                            if (photosUsable) {
                                 val scoped = fwConnected && state.framework.isPhotosInScope
                                 StatusTag(
                                     text = if (scoped) s.scopeActive else s.scopeMissing,
@@ -621,18 +688,18 @@ private fun CompactEnvironmentCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = if (photosInstalled) {
-                                    "v${state.photosStatus.versionName}"
-                                } else {
-                                    ConfigKeys.TARGET_PACKAGE
+                                text = when {
+                                    !photosInstalled -> ConfigKeys.TARGET_PACKAGE
+                                    photosDisabled -> s.photosDisabledHint
+                                    else -> "v${state.photosStatus.versionName}"
                                 },
                                 modifier = Modifier.weight(1f),
-                                style = PixelGuiseThemeTokens.monoStyle,
-                                color = ext.inkMuted,
+                                style = if (photosDisabled) MaterialTheme.typography.bodySmall else PixelGuiseThemeTokens.monoStyle,
+                                color = if (photosDisabled) ext.statusWarn else ext.inkMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (photosInstalled) {
+                            if (photosUsable) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     PhotosActionButton(Icons.Rounded.Settings, s.appSettingsDesc, onOpenPhotosSettings)
                                     PhotosActionButton(Icons.Rounded.PowerSettingsNew, s.forceStopDesc, onForceStopPhotos)
@@ -669,11 +736,38 @@ private fun CompactEnvironmentCard(
                                 )
                             }
                         }
+                    } else if (photosDisabled) {
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onOpenPhotosSettings),
+                            shape = RoundedCornerShape(8.dp),
+                            color = ext.statusWarn,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Settings,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = s.enablePhotosAction,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
                     }
                 }
 
-                // Request Scope button (only relevant once Google Photos is installed and not yet in scope)
-                if (fwConnected && photosInstalled && !state.framework.isPhotosInScope) {
+                // Request Scope button (only relevant once Google Photos is installed, enabled, and not yet in scope)
+                if (fwConnected && photosUsable && !state.framework.isPhotosInScope) {
                     Button(
                         onClick = onRequestScope,
                         shape = RoundedCornerShape(8.dp),
@@ -690,6 +784,124 @@ private fun CompactEnvironmentCard(
             }
         }
     }
+}
+
+@Composable
+private fun AppFooter(
+    versionName: String,
+    onOpenGithub: () -> Unit,
+    onOpenReleases: () -> Unit,
+    onOpenAuthor: () -> Unit,
+) {
+    val ext = PixelGuiseThemeTokens.extended
+    val s = S
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 1. GitHub repository pill
+        Surface(
+            modifier = Modifier
+                .clip(CircleShape)
+                .semantics { contentDescription = s.footerGithubDesc }
+                .clickable(onClick = onOpenGithub),
+            shape = CircleShape,
+            color = ext.cardSurface,
+            border = BorderStroke(1.dp, ext.hairline),
+        ) {
+            Row(
+                modifier = Modifier
+                    .height(38.dp)
+                    .padding(start = 12.dp, end = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_github),
+                    contentDescription = null,
+                    tint = ext.inkPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = s.footerGithubLabel,
+                    color = ext.inkPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        // 2. Version pill (opens GitHub Releases — zero network permission)
+        Surface(
+            modifier = Modifier
+                .clip(CircleShape)
+                .semantics { contentDescription = s.footerReleasesDesc }
+                .clickable(onClick = onOpenReleases),
+            shape = CircleShape,
+            color = ext.cardSurface,
+            border = BorderStroke(1.dp, ext.hairline),
+        ) {
+            Box(
+                modifier = Modifier
+                    .height(38.dp)
+                    .padding(horizontal = 13.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "v$versionName",
+                    color = ext.inkSecondary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        // 3. Author profile pill
+        Surface(
+            modifier = Modifier
+                .clip(CircleShape)
+                .semantics { contentDescription = s.footerAuthorDesc }
+                .clickable(onClick = onOpenAuthor),
+            shape = CircleShape,
+            color = ext.cardSurface,
+            border = BorderStroke(1.dp, ext.hairline),
+        ) {
+            Row(
+                modifier = Modifier
+                    .height(38.dp)
+                    .padding(start = 12.dp, end = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_author),
+                    contentDescription = null,
+                    tint = ext.accent,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = s.footerAuthorLabel,
+                    color = ext.inkPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+private fun openExternalUrl(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
 }
 
 @Composable

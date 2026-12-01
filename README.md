@@ -46,11 +46,11 @@ The Google Photos card has buttons for the system app settings, force stop and o
 
 If something goes wrong, tap the bug icon. There you can record which feature flags and system properties Google Photos asks for, then copy a report with identifying details removed and paste it into an issue.
 
-The interface is available in English, Traditional Chinese and Simplified Chinese. Some import and validation errors are still shown only in Traditional Chinese.
+The interface is available in English, Traditional Chinese and Simplified Chinese. PixelGuise requests no network permission; tap the version badge at the bottom to open the Releases page.
 
 ## Build
 
-You need JDK 21 and the Android SDK.
+You need JDK 21 and the Android SDK (including Android 17 / API 37.1).
 
 ```bash
 ./gradlew :core:test :hook:testDebugUnitTest :app:verifyXposedApkDebug :app:lintDebug

@@ -34,7 +34,7 @@ PixelGuise 是 Xposed 模組，讓 Google 相簿把你的手機看成 Pixel XL �
 | 機型 | 備份權益 |
 |---|---|
 | Pixel XL（預設） | 原始畫質無限制上傳 |
-| Pixel 5 | 節省空間畫質無限制上傳 |
+| Pixel 5 | 壓縮畫質無限制上傳 |
 
 兩款在 Android 17 搭配 Google 相簿 8.2.1.1030128190 時都回報可用。其他版本還沒測過，詳見[相容矩陣](docs/COMPAT.md)。
 
@@ -46,11 +46,11 @@ Google 相簿卡片上有三個按鈕：開啟系統設定、強制停止、開�
 
 遇到問題時點 Bug 圖示。那一頁可以記錄 Google 相簿查詢了哪些功能旗標和系統屬性，再複製一份去除識別資訊的回報，貼到 issue。
 
-介面有繁體中文、簡體中文和英文。部分匯入與驗證的錯誤訊息目前只有繁體中文。
+介面有繁體中文、簡體中文和英文。本 App 不申請任何網路權限，點擊底部版本號可開啟 Releases 頁面檢查更新。
 
 ## 建置
 
-需要 JDK 21 和 Android SDK。
+需要 JDK 21 和 Android SDK（含 Android 17 / API 37.1）。
 
 ```bash
 ./gradlew :core:test :hook:testDebugUnitTest :app:verifyXposedApkDebug :app:lintDebug

@@ -6,6 +6,7 @@ import com.kizakiworks.pixelguise.core.profile.FeatureCatalog
 import com.kizakiworks.pixelguise.core.profile.FeatureSelection
 import com.kizakiworks.pixelguise.core.profile.ProfileParser
 import com.kizakiworks.pixelguise.core.profile.ProfileValidator
+import com.kizakiworks.pixelguise.core.profile.ValidationCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -107,5 +108,19 @@ class ProfileValidatorTest {
         val merged = ProfileParser.mergeProfiles(builtIn, custom)
         assertEquals(1, merged.size)
         assertEquals("Pixel Custom", merged.first().displayName)
+    }
+
+    @Test
+    fun emitsStructuredValidationCodesForLocalization() {
+        val bad = validProfile().copy(
+            id = "BAD_ID",
+            build = validProfile().build + ("SDK_INT" to "34") + ("FINGERPRINT" to "broken"),
+            features = FeatureSelection(enable = listOf("com.example.UNKNOWN")),
+        )
+        val codes = ProfileValidator.validateProfile(bad, sampleCatalog).issues.map { it.code }.toSet()
+        assertTrue(ValidationCode.INVALID_ID in codes)
+        assertTrue(ValidationCode.FORBIDDEN_VERSION_FIELD in codes)
+        assertTrue(ValidationCode.MALFORMED_FINGERPRINT in codes)
+        assertTrue(ValidationCode.UNKNOWN_FEATURE in codes)
     }
 }

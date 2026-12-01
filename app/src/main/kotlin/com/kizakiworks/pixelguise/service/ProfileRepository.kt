@@ -7,7 +7,26 @@ import com.kizakiworks.pixelguise.core.profile.FeatureCatalog
 import com.kizakiworks.pixelguise.core.profile.ProfileBundle
 import com.kizakiworks.pixelguise.core.profile.ProfileParser
 import com.kizakiworks.pixelguise.core.profile.ProfileValidator
+import com.kizakiworks.pixelguise.core.profile.ValidationIssue
 import java.io.File
+
+sealed interface ProfileImportResult {
+    data class Success(
+        val mergedProfiles: List<DeviceProfile>,
+        val importedCount: Int,
+    ) : ProfileImportResult
+
+    data class Failure(val error: ProfileImportError) : ProfileImportResult
+}
+
+sealed interface ProfileImportError {
+    data object EmptyInput : ProfileImportError
+    data object UnsupportedSchema : ProfileImportError
+    data object InvalidJson : ProfileImportError
+    data object NoProfiles : ProfileImportError
+    data class ValidationFailed(val issues: List<ValidationIssue>) : ProfileImportError
+    data object WriteFailed : ProfileImportError
+}
 
 class ProfileRepository(private val context: Context) {
     private val localUserFile: File = File(context.filesDir, ConfigKeys.REMOTE_USER_PROFILES_FILE)
@@ -32,31 +51,45 @@ class ProfileRepository(private val context: Context) {
     fun loadMergedProfiles(): List<DeviceProfile> =
         ProfileParser.mergeProfiles(loadBuiltInProfiles(), loadUserProfiles())
 
-    fun importUserProfilesJson(rawJson: String, catalog: FeatureCatalog): Result<List<DeviceProfile>> {
-        val parsed = ProfileParser.parseBundleOrSingle(rawJson).getOrElse {
-            return Result.failure(IllegalArgumentException("JSON 解析失敗：${it.message}"))
+    fun importUserProfilesJson(rawJson: String, catalog: FeatureCatalog): ProfileImportResult {
+        if (rawJson.isBlank()) {
+            return ProfileImportResult.Failure(ProfileImportError.EmptyInput)
+        }
+        val parsed = ProfileParser.parseBundleOrSingle(rawJson).getOrElse { err ->
+            val msg = err.message.orEmpty()
+            return if (msg.contains("Unsupported profiles schemaVersion", ignoreCase = true)) {
+                ProfileImportResult.Failure(ProfileImportError.UnsupportedSchema)
+            } else {
+                ProfileImportResult.Failure(ProfileImportError.InvalidJson)
+            }
         }
         if (parsed.isEmpty()) {
-            return Result.failure(IllegalArgumentException("JSON 中未包含任何機型"))
+            return ProfileImportResult.Failure(ProfileImportError.NoProfiles)
         }
 
         val allIssues = parsed.flatMap { ProfileValidator.validateProfile(it, catalog).issues }
         if (allIssues.isNotEmpty()) {
-            val detail = allIssues.joinToString("\n") { "[${it.profileId ?: "-"}] ${it.field}: ${it.message}" }
-            return Result.failure(IllegalArgumentException("驗證失敗：\n$detail"))
+            return ProfileImportResult.Failure(ProfileImportError.ValidationFailed(allIssues))
         }
 
-        val updatedUser = ProfileParser.mergeProfiles(loadUserProfiles(), parsed)
-        val encoded = ProfileParser.encodeBundle(
-            ProfileBundle(
-                schemaVersion = ConfigKeys.SUPPORTED_SCHEMA_VERSION,
-                profiles = updatedUser,
-            ),
-            pretty = true,
-        )
-        localUserFile.writeText(encoded)
-        ServiceRepo.writeRemoteFile(ConfigKeys.REMOTE_USER_PROFILES_FILE, encoded)
-        return Result.success(loadMergedProfiles())
+        return runCatching {
+            val updatedUser = ProfileParser.mergeProfiles(loadUserProfiles(), parsed)
+            val encoded = ProfileParser.encodeBundle(
+                ProfileBundle(
+                    schemaVersion = ConfigKeys.SUPPORTED_SCHEMA_VERSION,
+                    profiles = updatedUser,
+                ),
+                pretty = true,
+            )
+            localUserFile.writeText(encoded)
+            ServiceRepo.writeRemoteFile(ConfigKeys.REMOTE_USER_PROFILES_FILE, encoded)
+            ProfileImportResult.Success(
+                mergedProfiles = loadMergedProfiles(),
+                importedCount = parsed.size,
+            )
+        }.getOrElse {
+            ProfileImportResult.Failure(ProfileImportError.WriteFailed)
+        }
     }
 
     fun exportAllProfilesJson(): String {

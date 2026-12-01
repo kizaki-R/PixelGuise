@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -152,6 +153,7 @@ private fun PixelGuiseRoot(vm: MainViewModel = viewModel()) {
     val appStrings = remember(state.language) { stringsFor(state.language) }
 
     CompositionLocalProvider(LocalStrings provides appStrings) {
+        val ext = PixelGuiseThemeTokens.extended
         BackHandler(enabled = showDebug) { showDebug = false }
 
         Scaffold(
@@ -162,8 +164,16 @@ private fun PixelGuiseRoot(vm: MainViewModel = viewModel()) {
                     hostState = snackbarHostState,
                     modifier = Modifier
                         .navigationBarsPadding()
-                        .padding(bottom = 14.dp),
-                )
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        shape = RoundedCornerShape(14.dp),
+                        containerColor = ext.inkPrimary,
+                        contentColor = ext.cardSurface,
+                        actionColor = ext.accent,
+                    )
+                }
             },
             topBar = {
                 if (showDebug) {
