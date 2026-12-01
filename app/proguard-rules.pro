@@ -1,6 +1,6 @@
 -dontwarn io.github.libxposed.annotation.**
 -adaptresourcefilecontents META-INF/xposed/java_init.list
--keep public class dev.pixelguise.hook.ModuleEntry {
+-keep public class com.kizakiworks.pixelguise.hook.ModuleEntry {
     public <init>();
 }
 -keep,allowoptimization,allowobfuscation public class * extends io.github.libxposed.api.XposedModule {

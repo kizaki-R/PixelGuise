@@ -8,7 +8,7 @@
 
 ## Schema 規則（`schemaVersion = 1`）
 
-1. `id`：2–48 字元小寫英數或連字號（例如 `pixel-2016`），不可重複。
+1. `id`：2–48 字元小寫英數或連字號（例如 `pixel-xl-2016`），不可重複。
 2. `build` 必填：`MANUFACTURER`、`BRAND`、`MODEL`、`DEVICE`、`PRODUCT`、`FINGERPRINT`。
 3. 禁止欄位：`SDK_INT`、`SDK`、`RELEASE` 以及 `systemProps` 中的 `ro.build.version.sdk`、`ro.build.version.release`、`ro.build.version.codename`。
 4. `FINGERPRINT` 必須符合 `brand/product/device:release/id/incremental:type/tags`，且前三段必須與 `build.BRAND` / `build.PRODUCT` / `build.DEVICE` 一致。

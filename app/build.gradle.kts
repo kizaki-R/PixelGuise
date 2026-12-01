@@ -7,14 +7,14 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val versionMajor = 0
-val versionMinor = 1
+val versionMajor = 1
+val versionMinor = 0
 val versionPatch = 0
 val computedVersionName = "$versionMajor.$versionMinor.$versionPatch"
 val computedVersionCode = versionMajor * 10000 + versionMinor * 100 + versionPatch
 
 android {
-    namespace = "dev.pixelguise.app"
+    namespace = "com.kizakiworks.pixelguise"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1
@@ -22,7 +22,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.pixelguise.app"
+        applicationId = "com.kizakiworks.pixelguise"
         minSdk = 29
         targetSdk = 37
         versionCode = computedVersionCode

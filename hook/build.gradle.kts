@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "dev.pixelguise.hook"
+    namespace = "com.kizakiworks.pixelguise.hook"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1
