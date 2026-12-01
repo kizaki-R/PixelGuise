@@ -54,10 +54,18 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           body: |
-            ## Install / 安裝
-            Download the APK below, install it, enable PixelGuise for Google Photos in your Xposed framework, then force stop Google Photos.
-            下載下方 APK 安裝，在 Xposed 框架啟用 PixelGuise（作用域勾 Google 相簿），再強制停止 Google 相簿。
-          generate_release_notes: true
+            ## Install
+            1. Download `PixelGuise-${{ github.ref_name }}.apk` below and install it.
+            2. Enable PixelGuise in your Xposed framework manager (libxposed API 101+, scope: Google Photos).
+            3. Open PixelGuise, select a profile, and enable device spoofing.
+            4. Force stop Google Photos and reopen it.
+
+            ## 安裝方式
+            1. 下載下方的 `PixelGuise-${{ github.ref_name }}.apk` 並安裝。
+            2. 在 Xposed 框架管理器（支援 libxposed API 101+）啟用 PixelGuise，作用域勾選 Google 相簿。
+            3. 開啟 PixelGuise，選擇機型並開啟裝置偽裝。
+            4. 強制停止 Google 相簿後重新開啟。
+          generate_release_notes: false
           files: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/apk/release/*.sha256
