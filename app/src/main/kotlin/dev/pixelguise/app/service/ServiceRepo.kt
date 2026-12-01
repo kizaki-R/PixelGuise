@@ -107,7 +107,8 @@ object ServiceRepo {
         }.onSuccess {
             _snapshot.value = it
         }.onFailure { err ->
-            _snapshot.value = _snapshot.value.copy(lastError = err.message)
+            // 呼叫失敗（例如模組已被停用）就不能再沿用舊的「已連線」狀態
+            _snapshot.value = FrameworkSnapshot(connected = false, lastError = err.message)
         }
     }
 

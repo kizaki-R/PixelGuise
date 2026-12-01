@@ -35,8 +35,9 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FileUpload
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -58,14 +59,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.pixelguise.app.BuildConfig
+import dev.pixelguise.app.service.RootManagers
 import dev.pixelguise.app.ui.components.CrispCard
 import dev.pixelguise.app.ui.components.SectionOverline
 import dev.pixelguise.app.ui.components.StatusTag
@@ -79,14 +83,15 @@ import dev.pixelguise.core.profile.DeviceProfile
 @Composable
 fun StatusScreen(
     state: MainUiState,
-    onRefresh: () -> Unit,
+    onOpenDebug: () -> Unit,
+    onOpenFramework: () -> Unit,
     onToggleSpoof: (Boolean) -> Unit,
     onSelectProfile: (DeviceProfile) -> Unit,
     onImportProfilesJson: (String) -> Unit,
     onExportProfilesJson: () -> String,
     onNotify: (String) -> Unit,
     onRequestScope: () -> Unit,
-    onForceStopPhotos: (onNeedManualStop: () -> Unit) -> Unit,
+    onForceStopPhotos: (openRootManager: () -> Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val ext = PixelGuiseThemeTokens.extended
@@ -101,7 +106,7 @@ fun StatusScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = pageBottomPadding()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // 1. PRIMARY HERO: PixelGuise Spoofing Switch & Pixel 1-5 Profile Selector
@@ -197,15 +202,8 @@ fun StatusScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     val benefit = activeProfile?.intent?.firstOrNull()?.let { humanizeIntent(it, s) } ?: "-"
-                                    val verStatus = activeProfile?.verified?.result?.let {
-                                        when (it) {
-                                            "unknown" -> s.verifiedUnknown
-                                            "pass" -> s.verifiedPass
-                                            else -> "${s.verifiedPrefix}$it"
-                                        }
-                                    }.orEmpty()
                                     Text(
-                                        text = "$benefit · $verStatus",
+                                        text = benefit,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (activeProfile?.intent?.contains("unlimited-original-backup") == true) {
                                             ext.accent
@@ -282,71 +280,76 @@ fun StatusScreen(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { detailsExpanded = !detailsExpanded }
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (detailsExpanded) s.detailsCollapse else s.detailsExpand,
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                            color = ext.inkMuted,
-                        )
-                        Icon(
-                            imageVector = if (detailsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = null,
-                            tint = ext.inkMuted,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-
-                    AnimatedVisibility(visible = detailsExpanded) {
-                        Column(
+                    // 標題列與展開內容包成同一個項目：間距放在動畫內容裡，
+                    // 否則 spacedBy 的 8dp 會在收合結束時瞬間消失，看起來抽一下。
+                    Column {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(ext.subtleSurface)
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { detailsExpanded = !detailsExpanded }
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("FINGERPRINT", style = MaterialTheme.typography.labelSmall, color = ext.inkMuted)
                             Text(
-                                text = activeProfile?.build?.get("FINGERPRINT").orEmpty(),
-                                style = PixelGuiseThemeTokens.monoStyle,
-                                color = ext.inkPrimary,
-                            )
-                            Text(
-                                text = "MODEL=${activeProfile?.build?.get("MODEL")} · DEVICE=${activeProfile?.build?.get("DEVICE")} · CATALOG=${state.catalog?.features?.size ?: 0}",
-                                style = PixelGuiseThemeTokens.monoStyle,
+                                text = if (detailsExpanded) s.detailsCollapse else s.detailsExpand,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                 color = ext.inkMuted,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = { showImportDialog = true },
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                ) {
-                                    Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(s.importCustom)
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        val json = onExportProfilesJson()
-                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        cm.setPrimaryClip(ClipData.newPlainText("PixelGuise Profiles", json))
-                                        onNotify(s.copiedProfilesJson)
-                                    },
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                ) {
-                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(s.exportJson)
+                            Icon(
+                                imageVector = if (detailsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = null,
+                                tint = ext.inkMuted,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+
+                        AnimatedVisibility(visible = detailsExpanded) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(ext.subtleSurface)
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text("FINGERPRINT", style = MaterialTheme.typography.labelSmall, color = ext.inkMuted)
+                                Text(
+                                    text = activeProfile?.build?.get("FINGERPRINT").orEmpty(),
+                                    style = PixelGuiseThemeTokens.monoStyle,
+                                    color = ext.inkPrimary,
+                                )
+                                Text(
+                                    text = "MODEL=${activeProfile?.build?.get("MODEL")} · DEVICE=${activeProfile?.build?.get("DEVICE")} · CATALOG=${state.catalog?.features?.size ?: 0}",
+                                    style = PixelGuiseThemeTokens.monoStyle,
+                                    color = ext.inkMuted,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { showImportDialog = true },
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(s.importCustom)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val json = onExportProfilesJson()
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            cm.setPrimaryClip(ClipData.newPlainText("PixelGuise Profiles", json))
+                                            onNotify(s.copiedProfilesJson)
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(s.exportJson)
+                                    }
                                 }
                             }
                         }
@@ -359,14 +362,16 @@ fun StatusScreen(
         item(key = "env_compact") {
             CompactEnvironmentCard(
                 state = state,
-                onRefresh = onRefresh,
+                onOpenDebug = onOpenDebug,
+                onOpenFramework = onOpenFramework,
                 onRequestScope = onRequestScope,
                 onOpenPlayStore = { openGooglePhotosInPlayStore(context) },
                 onOpenPhotosSettings = {
                     openPhotosAppSettings(context)
                 },
+                onOpenPhotos = { openPhotosApp(context) },
                 onForceStopPhotos = {
-                    onForceStopPhotos { openPhotosAppSettings(context) }
+                    onForceStopPhotos { RootManagers.openFirstInstalled(context) }
                 },
             )
         }
@@ -409,11 +414,13 @@ fun StatusScreen(
 @Composable
 private fun CompactEnvironmentCard(
     state: MainUiState,
-    onRefresh: () -> Unit,
+    onOpenDebug: () -> Unit,
+    onOpenFramework: () -> Unit,
     onRequestScope: () -> Unit,
     onOpenPlayStore: () -> Unit,
     onOpenPhotosSettings: () -> Unit,
     onForceStopPhotos: () -> Unit,
+    onOpenPhotos: () -> Unit,
 ) {
     val ext = PixelGuiseThemeTokens.extended
     val s = S
@@ -421,7 +428,7 @@ private fun CompactEnvironmentCard(
     val photosInstalled = state.photosStatus.installed
 
     CrispCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
-        // Header row with compact refresh icon
+        // Header row with the debug entry
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -432,16 +439,32 @@ private fun CompactEnvironmentCard(
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = ext.inkMuted,
             )
+            // 除錯記錄開著時以強調色與小圓點提醒
+            val logging = state.config.debugLogging
             IconButton(
-                onClick = onRefresh,
-                modifier = Modifier.size(28.dp),
+                onClick = onOpenDebug,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(if (logging) ext.accent.copy(alpha = 0.12f) else Color.Transparent),
             ) {
-                Icon(
-                    Icons.Rounded.Refresh,
-                    contentDescription = s.refreshContentDesc,
-                    tint = ext.inkMuted,
-                    modifier = Modifier.size(16.dp),
-                )
+                Box {
+                    Icon(
+                        Icons.Rounded.BugReport,
+                        contentDescription = if (logging) "${s.debugEntryTitle} · ${s.debugTurnedOn}" else s.debugEntryTitle,
+                        tint = if (logging) ext.accent else ext.inkMuted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    if (logging) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(ext.accent),
+                        )
+                    }
+                }
             }
         }
 
@@ -456,7 +479,14 @@ private fun CompactEnvironmentCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Col 1: Framework
-            Column(modifier = Modifier.weight(1.2f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // 未啟用時整欄可點，跳到 LSPosed 管理器
+            Column(
+                modifier = Modifier
+                    .weight(1.2f)
+                    .clip(RoundedCornerShape(6.dp))
+                    .then(if (fwConnected) Modifier else Modifier.clickable(onClick = onOpenFramework)),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -470,7 +500,7 @@ private fun CompactEnvironmentCard(
                 Text(
                     text = if (fwConnected) "${state.framework.frameworkName} ${state.framework.frameworkVersion}" else s.frameworkStandby,
                     style = MaterialTheme.typography.titleSmall,
-                    color = ext.inkPrimary,
+                    color = if (fwConnected) ext.inkPrimary else ext.accent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -575,26 +605,41 @@ private fun CompactEnvironmentCard(
                                 contentColor = if (photosInstalled) ext.statusOk else ext.statusWarn,
                                 dotColor = if (photosInstalled) ext.statusOk else ext.statusWarn,
                             )
-                            if (fwConnected && photosInstalled) {
+                            if (photosInstalled) {
+                                val scoped = fwConnected && state.framework.isPhotosInScope
                                 StatusTag(
-                                    text = if (state.framework.isPhotosInScope) s.scopeActive else s.scopeMissing,
-                                    containerColor = if (state.framework.isPhotosInScope) ext.statusOkSoft else ext.statusWarnSoft,
-                                    contentColor = if (state.framework.isPhotosInScope) ext.statusOk else ext.statusWarn,
+                                    text = if (scoped) s.scopeActive else s.scopeMissing,
+                                    containerColor = if (scoped) ext.statusOkSoft else ext.statusWarnSoft,
+                                    contentColor = if (scoped) ext.statusOk else ext.statusWarn,
                                 )
                             }
                         }
 
-                        Text(
-                            text = if (photosInstalled) {
-                                "v${state.photosStatus.versionName}"
-                            } else {
-                                ConfigKeys.TARGET_PACKAGE
-                            },
-                            style = PixelGuiseThemeTokens.monoStyle,
-                            color = ext.inkMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = if (photosInstalled) {
+                                    "v${state.photosStatus.versionName}"
+                                } else {
+                                    ConfigKeys.TARGET_PACKAGE
+                                },
+                                modifier = Modifier.weight(1f),
+                                style = PixelGuiseThemeTokens.monoStyle,
+                                color = ext.inkMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (photosInstalled) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    PhotosActionButton(Icons.Rounded.Settings, s.appSettingsDesc, onOpenPhotosSettings)
+                                    PhotosActionButton(Icons.Rounded.PowerSettingsNew, s.forceStopDesc, onForceStopPhotos)
+                                    PhotosActionButton(Icons.AutoMirrored.Rounded.OpenInNew, s.openPhotosDesc, onOpenPhotos)
+                                }
+                            }
+                        }
                     }
 
                     if (!photosInstalled) {
@@ -624,49 +669,6 @@ private fun CompactEnvironmentCard(
                                 )
                             }
                         }
-                    } else {
-                        Spacer(Modifier.width(6.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconButton(
-                                onClick = onOpenPhotosSettings,
-                                colors = IconButtonDefaults.iconButtonColors(
-                                    containerColor = ext.cardSurface,
-                                    contentColor = ext.inkSecondary,
-                                ),
-                                modifier = Modifier.size(32.dp),
-                            ) {
-                                Icon(Icons.Rounded.Settings, contentDescription = s.appSettingsDesc, modifier = Modifier.size(16.dp))
-                            }
-                            Surface(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onForceStopPhotos),
-                                shape = RoundedCornerShape(8.dp),
-                                color = ext.cardSurface,
-                                border = BorderStroke(1.dp, ext.hairline),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.RestartAlt,
-                                        contentDescription = s.forceStopDesc,
-                                        tint = ext.inkPrimary,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Text(
-                                        text = s.restartPhotosAction,
-                                        color = ext.inkPrimary,
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
 
@@ -687,6 +689,29 @@ private fun CompactEnvironmentCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PhotosActionButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    val ext = PixelGuiseThemeTokens.extended
+    IconButton(
+        onClick = onClick,
+        colors = IconButtonDefaults.iconButtonColors(
+            containerColor = ext.cardSurface,
+            contentColor = ext.inkSecondary,
+        ),
+        modifier = Modifier.size(32.dp),
+    ) {
+        Icon(icon, contentDescription = description, modifier = Modifier.size(16.dp))
+    }
+}
+
+/** 開啟目標 App；取不到啟動入口（例如已停用）時改開系統資訊頁。 */
+private fun openPhotosApp(context: Context) {
+    val intent = context.packageManager.getLaunchIntentForPackage(ConfigKeys.TARGET_PACKAGE)
+    if (intent == null || runCatching { context.startActivity(intent) }.isFailure) {
+        openPhotosAppSettings(context)
     }
 }
 

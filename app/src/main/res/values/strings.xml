@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">PixelGuise</string>
+    <string name="app_name" translatable="false">PixelGuise</string>
     <string name="app_description">單一 App（Google 相簿）Pixel 裝置身分偽裝與除錯 Xposed 模組（libxposed API 102）</string>
 </resources>

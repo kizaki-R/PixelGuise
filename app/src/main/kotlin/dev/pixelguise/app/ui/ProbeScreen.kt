@@ -105,7 +105,7 @@ fun ProbeScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = pageBottomPadding()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // 1. Diagnostics & User Bug Report Export

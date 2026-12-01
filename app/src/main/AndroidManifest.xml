@@ -4,6 +4,13 @@
     <queries>
         <package android:name="com.google.android.apps.photos" />
         <package android:name="com.android.vending" />
+        <package android:name="org.lsposed.manager" />
+        <!-- Root 管理器：需與 RootManagers.PACKAGES 一致 -->
+        <package android:name="me.weishu.kernelsu" />
+        <package android:name="com.rifsxd.ksunext" />
+        <package android:name="com.sukisu.ultra" />
+        <package android:name="me.bmax.apatch" />
+        <package android:name="com.topjohnwu.magisk" />
     </queries>
 
     <application

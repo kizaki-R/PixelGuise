@@ -1,11 +1,16 @@
 package dev.pixelguise.app
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
+import android.os.PatternMatcher
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,8 +20,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,15 +31,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -46,7 +51,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,12 +58,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -76,6 +83,7 @@ import dev.pixelguise.app.ui.i18n.S
 import dev.pixelguise.app.ui.i18n.stringsFor
 import dev.pixelguise.app.ui.theme.PixelGuiseTheme
 import dev.pixelguise.app.ui.theme.PixelGuiseThemeTokens
+import dev.pixelguise.core.profile.ConfigKeys
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,28 +97,50 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class NavDestination(
-    val index: Int,
-    val label: String,
-    val icon: ImageVector,
-)
-
 @Composable
 private fun PixelGuiseRoot(vm: MainViewModel = viewModel()) {
     val state by vm.uiState.collectAsStateWithLifecycle()
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var showDebug by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Dynamically re-detect Google Photos installation/version & framework scope whenever returning to foreground.
+    // Re-detect on every return to foreground, and while visible whenever the target app is
+    // installed, updated or removed (e.g. from the other half of a split screen).
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
+    DisposableEffect(lifecycleOwner, context) {
+        val packageReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
                 vm.reloadAll()
             }
         }
+        var registered = false
+        fun unregister() {
+            if (registered) {
+                context.unregisterReceiver(packageReceiver)
+                registered = false
+            }
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> if (!registered) {
+                    ContextCompat.registerReceiver(
+                        context,
+                        packageReceiver,
+                        targetPackageFilter(),
+                        ContextCompat.RECEIVER_NOT_EXPORTED,
+                    )
+                    registered = true
+                }
+                Lifecycle.Event.ON_RESUME -> vm.reloadAll()
+                Lifecycle.Event.ON_STOP -> unregister()
+                else -> Unit
+            }
+        }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            unregister()
+        }
     }
 
     LaunchedEffect(state.snackbarMessage) {
@@ -122,13 +152,7 @@ private fun PixelGuiseRoot(vm: MainViewModel = viewModel()) {
     val appStrings = remember(state.language) { stringsFor(state.language) }
 
     CompositionLocalProvider(LocalStrings provides appStrings) {
-        val s = S
-        val destinations = remember(s) {
-            listOf(
-                NavDestination(0, s.tabHome, Icons.Rounded.Tune),
-                NavDestination(1, s.tabDebug, Icons.Rounded.BugReport),
-            )
-        }
+        BackHandler(enabled = showDebug) { showDebug = false }
 
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -138,15 +162,19 @@ private fun PixelGuiseRoot(vm: MainViewModel = viewModel()) {
                     hostState = snackbarHostState,
                     modifier = Modifier
                         .navigationBarsPadding()
-                        .padding(bottom = 78.dp),
+                        .padding(bottom = 14.dp),
                 )
             },
             topBar = {
-                PixelGuiseHeader(
-                    spoofEnabled = state.config.spoofEnabled,
-                    language = state.language,
-                    onSelectLanguage = vm::setLanguage,
-                )
+                if (showDebug) {
+                    DebugHeader(onBack = { showDebug = false })
+                } else {
+                    PixelGuiseHeader(
+                        spoofEnabled = state.config.spoofEnabled,
+                        language = state.language,
+                        onSelectLanguage = vm::setLanguage,
+                    )
+                }
             },
         ) { innerPadding ->
             Box(
@@ -155,25 +183,14 @@ private fun PixelGuiseRoot(vm: MainViewModel = viewModel()) {
                     .padding(innerPadding),
             ) {
                 AnimatedContent(
-                    targetState = selectedTab,
+                    targetState = showDebug,
                     transitionSpec = {
                         fadeIn(animationSpec = tween(160)) togetherWith fadeOut(animationSpec = tween(120))
                     },
-                    label = "main_tabs",
-                ) { tab ->
-                    when (tab) {
-                        0 -> StatusScreen(
-                            state = state,
-                            onRefresh = vm::reloadAll,
-                            onToggleSpoof = vm::setSpoofEnabled,
-                            onSelectProfile = vm::selectProfile,
-                            onImportProfilesJson = vm::importProfilesJson,
-                            onExportProfilesJson = vm::exportProfilesJson,
-                            onNotify = vm::notify,
-                            onRequestScope = vm::requestScope,
-                            onForceStopPhotos = { fallback -> vm.forceStopPhotos(fallback) },
-                        )
-                        1 -> ProbeScreen(
+                    label = "main_pages",
+                ) { debug ->
+                    if (debug) {
+                        ProbeScreen(
                             state = state,
                             onToggleDebugLogging = vm::setDebugLogging,
                             onToggleCaptureStack = vm::toggleCaptureStack,
@@ -186,36 +203,61 @@ private fun PixelGuiseRoot(vm: MainViewModel = viewModel()) {
                             onBuildIssueReport = vm::buildIssueReportMarkdown,
                             onNotify = vm::notify,
                         )
+                    } else {
+                        StatusScreen(
+                            state = state,
+                            onOpenDebug = { showDebug = true },
+                            onOpenFramework = vm::openFrameworkManager,
+                            onToggleSpoof = vm::setSpoofEnabled,
+                            onSelectProfile = vm::selectProfile,
+                            onImportProfilesJson = vm::importProfilesJson,
+                            onExportProfilesJson = vm::exportProfilesJson,
+                            onNotify = vm::notify,
+                            onRequestScope = vm::requestScope,
+                            onForceStopPhotos = vm::forceStopPhotos,
+                        )
                     }
                 }
-
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(92.dp)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.90f),
-                                    MaterialTheme.colorScheme.background,
-                                ),
-                            ),
-                        ),
-                )
-
-                CompactFloatingBar(
-                    destinations = destinations,
-                    selectedIndex = selectedTab,
-                    onSelect = { selectedTab = it },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 14.dp),
-                )
             }
         }
+    }
+}
+
+/** 只接收目標 App 的安裝、更新、移除與啟停廣播。 */
+private fun targetPackageFilter(): IntentFilter = IntentFilter().apply {
+    addAction(Intent.ACTION_PACKAGE_ADDED)
+    addAction(Intent.ACTION_PACKAGE_REPLACED)
+    addAction(Intent.ACTION_PACKAGE_REMOVED)
+    addAction(Intent.ACTION_PACKAGE_CHANGED)
+    addDataScheme("package")
+    addDataSchemeSpecificPart(ConfigKeys.TARGET_PACKAGE, PatternMatcher.PATTERN_LITERAL)
+}
+
+@Composable
+private fun DebugHeader(onBack: () -> Unit) {
+    val ext = PixelGuiseThemeTokens.extended
+    val s = S
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 8.dp, vertical = 12.dp)
+            .height(34.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = s.backDesc,
+                tint = ext.inkPrimary,
+            )
+        }
+        Text(
+            text = s.debugEntryTitle,
+            style = MaterialTheme.typography.titleLarge,
+            color = ext.inkPrimary,
+        )
     }
 }
 
@@ -264,10 +306,13 @@ private fun PixelGuiseHeader(
                     .clickable { langMenuOpen = true },
                 shape = RoundedCornerShape(10.dp),
                 color = ext.cardSurface,
-                border = BorderStroke(1.dp, ext.hairline),
+                border = BorderStroke(1.dp, if (langMenuOpen) ext.accent else ext.hairline),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    // 與左側 34dp 標誌同高
+                    modifier = Modifier
+                        .height(34.dp)
+                        .padding(horizontal = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
@@ -285,91 +330,72 @@ private fun PixelGuiseHeader(
                 }
             }
 
-            DropdownMenu(
+            LanguageMenu(
                 expanded = langMenuOpen,
-                onDismissRequest = { langMenuOpen = false },
-                containerColor = ext.cardSurface,
-            ) {
-                AppLanguage.entries.forEach { option ->
-                    val selected = option == language
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = option.nativeLabel,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                color = ext.inkPrimary,
-                            )
-                        },
-                        trailingIcon = {
-                            if (selected) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = ext.accent)
-                            }
-                        },
-                        onClick = {
-                            langMenuOpen = false
-                            onSelectLanguage(option)
-                        },
-                    )
-                }
-            }
+                selected = language,
+                onDismiss = { langMenuOpen = false },
+                onSelect = { option ->
+                    langMenuOpen = false
+                    onSelectLanguage(option)
+                },
+            )
         }
     }
 }
 
+/** 緊湊圓角語言選單：與卡片同一套圓角、細框線與強調色。 */
 @Composable
-private fun CompactFloatingBar(
-    destinations: List<NavDestination>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
+private fun LanguageMenu(
+    expanded: Boolean,
+    selected: AppLanguage,
+    onDismiss: () -> Unit,
+    onSelect: (AppLanguage) -> Unit,
 ) {
     val ext = PixelGuiseThemeTokens.extended
-
-    Surface(
-        modifier = modifier,
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        offset = DpOffset(x = 0.dp, y = 6.dp),
         shape = RoundedCornerShape(14.dp),
-        color = ext.dockSurface,
-        border = BorderStroke(1.dp, ext.dockHairline),
-        shadowElevation = 8.dp,
+        containerColor = ext.cardSurface,
+        border = BorderStroke(1.dp, ext.hairline),
+        tonalElevation = 0.dp,
+        shadowElevation = 6.dp,
     ) {
-        Row(
-            modifier = Modifier.padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        // DropdownMenu 本身上下各留 8dp，左右用同樣的內距
+        Column(
+            modifier = Modifier
+                .width(128.dp)
+                .padding(horizontal = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            destinations.forEach { dest ->
-                val isSelected = dest.index == selectedIndex
-                val bg by animateColorAsState(
-                    targetValue = if (isSelected) ext.dockActiveBg else Color.Transparent,
-                    label = "bar_bg_${dest.index}",
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (isSelected) ext.dockActiveFg else ext.dockInactiveFg,
-                    label = "bar_fg_${dest.index}",
-                )
-
+            AppLanguage.entries.forEach { option ->
+                val isSelected = option == selected
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(bg)
-                        .clickable { onSelect(dest.index) }
-                        .padding(horizontal = 24.dp, vertical = 9.dp),
+                        .fillMaxWidth()
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isSelected) ext.accent.copy(alpha = 0.10f) else Color.Transparent)
+                        .selectable(selected = isSelected, role = Role.RadioButton) { onSelect(option) }
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Icon(
-                        imageVector = dest.icon,
-                        contentDescription = dest.label,
-                        tint = fg,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(7.dp))
                     Text(
-                        text = dest.label,
-                        color = fg,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        ),
+                        text = option.nativeLabel,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) ext.accent else ext.inkPrimary,
                     )
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = ext.accent,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                 }
             }
         }

@@ -19,6 +19,6 @@
 
 - `pixelify`：源自 BaltiApps/Pixelify-Google-Photos（MIT），原清單取自 DotOS 與 PixelFeatureDrops。
 - `pixelmask`：源自 kinginu/PixelMask（MIT）。
-- `observed`：由本專案 `PROBE` 模式實機觀測而來。
+- `observed`：由本專案的除錯記錄實機觀測而來。
 
-所有內建機型在未於特定相簿版本完成實機 G2 驗證前，`verified.result` 一律標註為 `"unknown"`。
+所有內建機型在未於特定相簿版本完成實機上傳驗證前，`verified.result` 一律標註為 `"unknown"`。

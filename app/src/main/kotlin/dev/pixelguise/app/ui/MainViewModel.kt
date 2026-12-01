@@ -2,12 +2,14 @@ package dev.pixelguise.app.ui
 
 import android.app.Application
 import android.content.Context
+import android.widget.Toast
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.pixelguise.app.BuildConfig
+import dev.pixelguise.app.service.FrameworkManager
 import dev.pixelguise.app.service.ConfigPublisher
 import dev.pixelguise.app.service.FrameworkSnapshot
 import dev.pixelguise.app.service.ProbeImporter
@@ -176,22 +178,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun exportProfilesJson(): String = profileRepo.exportAllProfilesJson()
 
     fun requestScope() {
-        ServiceRepo.requestPhotosScope { _, msg -> postMessage(msg) }
+        val s = stringsFor(_uiState.value.language)
+        ServiceRepo.requestPhotosScope { ok, _ ->
+            postMessage(if (ok) s.scopeApprovedMsg else s.scopeFailedMsg)
+        }
     }
 
     fun hotReloadTarget(target: RunningTargetInfo) {
         ServiceRepo.hotReload(target) { _, msg -> postMessage(msg) }
     }
 
-    fun forceStopPhotos(onNeedManualStop: () -> Unit = {}) {
+    fun openFrameworkManager() {
+        val s = stringsFor(_uiState.value.language)
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { FrameworkManager.open(getApplication()) }
+            val msg = when (result) {
+                FrameworkManager.OpenResult.MANAGER -> s.frameworkOpened
+                FrameworkManager.OpenResult.ROOT_MANAGER -> s.frameworkViaRootManager
+                FrameworkManager.OpenResult.UNAVAILABLE -> s.frameworkOpenManually
+            }
+            Toast.makeText(getApplication(), msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** @param openRootManager 沒有 Root 時呼叫；回傳是否成功開啟管理器。 */
+    fun forceStopPhotos(openRootManager: () -> Boolean) {
         val s = stringsFor(_uiState.value.language)
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) { ProbeImporter.forceStopPhotosViaRoot() }
             res.onSuccess {
                 postMessage(s.photosRestartedSuccess)
             }.onFailure {
-                postMessage(s.photosRestartNeedRoot)
-                onNeedManualStop()
+                // su 指令結束（含使用者拒絕授權視窗）後才會走到這裡
+                // 用系統 Toast：跳到管理器後仍看得到，外觀由系統繪製（圓角）
+                val msg = if (openRootManager()) s.rootGrantInManager else s.rootManagerMissing
+                Toast.makeText(getApplication(), msg, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -205,7 +226,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val errHint = if (errorCount > 0) " ($errorCount HOOK_FAILED)" else ""
                 postMessage("${batches.size} batches / ${merged.size} events$errHint")
             }
-            .onFailure { err -> postMessage(err.message ?: "Parse failed") }
+            .onFailure { postMessage(stringsFor(_uiState.value.language).probeParseFailed) }
     }
 
     fun importProbeViaRoot() {
@@ -215,8 +236,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val merged = ProbeAggregator.mergeEntries(batches)
                 _uiState.update { it.copy(probeBatches = batches, probeEntries = merged) }
                 postMessage("${batches.size} batches / ${merged.size} events")
-            }.onFailure { err ->
-                postMessage(err.message ?: "Root read failed")
+            }.onFailure {
+                postMessage(stringsFor(_uiState.value.language).rootReadFailed)
             }
         }
     }

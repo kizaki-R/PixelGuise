@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_description">仅作用于单一应用（Google 相册）的 Pixel 设备身份伪装与调试 Xposed 模块（libxposed API 102）</string>
+</resources>
