@@ -44,14 +44,19 @@ jobs:
 
       - name: Verify APK signature and checksum
         run: |
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          APK="app/build/outputs/apk/release/PixelGuise-${GITHUB_REF_NAME}.apk"
+          mv app/build/outputs/apk/release/app-release.apk "$APK"
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$APK"
-          sha256sum "$APK" > "${APK}.sha256"
+          (cd "$(dirname "$APK")" && sha256sum "$(basename "$APK")" > "$(basename "$APK").sha256")
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          body: |
+            ## Install / 安裝
+            Download the APK below, install it, enable PixelGuise for Google Photos in your Xposed framework, then force stop Google Photos.
+            下載下方 APK 安裝，在 Xposed 框架啟用 PixelGuise（作用域勾 Google 相簿），再強制停止 Google 相簿。
           generate_release_notes: true
           files: |
             app/build/outputs/apk/release/*.apk
